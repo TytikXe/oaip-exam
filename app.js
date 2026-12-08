@@ -91,13 +91,22 @@ function renderQuizSetup() {
             <button class="start-quiz-btn" onclick="startQuiz()">▶ Начать квиз (случайный порядок)</button>
         `;
     } else if (currentQuizMode === 'cards') {
+        const cardTopics = [...new Set(flashcardQuestions.map(c => c.topic || 'Общие'))];
         container.innerHTML = `
-            <div style="text-align:center;padding:20px">
-                <div style="font-size:4em;margin-bottom:20px">🃏</div>
-                <h3 style="color:var(--primary);margin-bottom:10px">Режим карточек</h3>
-                <p style="color:rgba(0,0,0,0.6);margin-bottom:30px">Нажмите на карточку, чтобы увидеть определение</p>
-                <button class="start-quiz-btn" onclick="startCards()">▶ Начать карточки</button>
+            <h3 style="margin-bottom:15px;color:var(--primary);font-size:1.3em">Выберите темы для карточек:</h3>
+            <div style="display:flex;gap:10px;margin-bottom:15px;flex-wrap:wrap">
+                <button onclick="toggleAllCardTopics(true)" style="padding:8px 18px;border-radius:10px;border:2px solid var(--primary);background:var(--primary);color:white;cursor:pointer;font-weight:600;transition:all 0.3s">Выбрать все</button>
+                <button onclick="toggleAllCardTopics(false)" style="padding:8px 18px;border-radius:10px;border:2px solid var(--primary);background:white;color:var(--primary);cursor:pointer;font-weight:600;transition:all 0.3s">Снять все</button>
             </div>
+            <div class="topics-checklist" id="cardTopicsChecklist" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:20px">
+                ${cardTopics.map(t => `
+                    <label style="display:flex;align-items:center;gap:10px;background:white;padding:12px 16px;border-radius:10px;cursor:pointer;border:2px solid transparent;transition:all 0.3s" onmouseenter="this.style.borderColor='var(--primary)'" onmouseleave="this.style.borderColor='transparent'">
+                        <input type="checkbox" class="card-topic-check" value="${t}" checked style="width:18px;height:18px;accent-color:var(--primary);cursor:pointer">
+                        <span style="font-weight:500">${t}</span>
+                    </label>
+                `).join('')}
+            </div>
+            <button class="start-quiz-btn" onclick="startCards()">▶ Начать карточки</button>
         `;
     }
 }
@@ -286,8 +295,18 @@ function backToSetup() {
 
 // ===================== КАРТОЧКИ =====================
 
+function toggleAllCardTopics(state) {
+    document.querySelectorAll('.card-topic-check').forEach(cb => cb.checked = state);
+}
+
 function startCards() {
-    window._currentCards = [...flashcardQuestions].sort(() => Math.random() - 0.5);
+    const checkedTopics = Array.from(document.querySelectorAll('.card-topic-check:checked')).map(i => i.value);
+    if (checkedTopics.length === 0) { alert('Выберите хотя бы одну тему!'); return; }
+    const filtered = flashcardQuestions.filter(c => {
+        const topic = c.topic || 'Общие';
+        return checkedTopics.includes(topic);
+    });
+    window._currentCards = [...filtered].sort(() => Math.random() - 0.5);
     cardIndex = 0;
     cardFlipped = false;
     document.getElementById('quizSetup').style.display = 'none';
@@ -302,23 +321,31 @@ function renderCard() {
 
     container.innerHTML = `
         <div style="margin-bottom:25px">
-            <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(102,126,234,0.1);padding:15px 20px;border-radius:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;background:var(--gray);padding:15px 20px;border-radius:12px;border:1px solid #e5e5e5">
                 <div style="font-weight:700;color:var(--primary)">Карточка ${cardIndex + 1} / ${cards.length}</div>
-                <div style="font-size:0.9em;color:rgba(0,0,0,0.5)">🃏 Нажмите, чтобы увидеть определение</div>
+                <div style="font-size:0.9em;color:#888">${cardFlipped ? '📖 Определение' : '🃏 Нажмите для определения'}</div>
             </div>
         </div>
         <div class="card-container">
-            <div class="card" id="flashCard" onclick="flipCard()" style="${cardFlipped ? 'background:linear-gradient(135deg,var(--success),#059669)' : 'background:linear-gradient(135deg,var(--primary),var(--accent))'}">
-                <div class="card-content ${cardFlipped ? 'definition' : ''}">
-                    ${cardFlipped ? card.definition : card.term}
-                </div>
-                <div style="position:absolute;bottom:20px;left:0;right:0;text-align:center;color:rgba(255,255,255,0.8);font-size:0.9em">
-                    ${cardFlipped ? '🔄 Нажмите снова' : '👆 Нажмите для определения'}
+            <div class="card" id="flashCard" onclick="flipCard()" style="
+                background: ${cardFlipped ? 'linear-gradient(135deg,#059669,#10b981)' : 'linear-gradient(135deg,var(--primary),var(--primary-light))'};
+                min-height: 320px; height: auto; display: flex; align-items: center; justify-content: center; padding: 50px 40px; cursor: pointer; position: relative;
+            ">
+                <div style="text-align:center;color:white;width:100%;z-index:2;position:relative">
+                    <div style="font-size:0.75em;font-weight:700;text-transform:uppercase;letter-spacing:2.5px;opacity:0.75;margin-bottom:25px">
+                        ${cardFlipped ? '📖 ОПРЕДЕЛЕНИЕ' : '🃏 ТЕРМИН'}
+                    </div>
+                    <div style="font-size:${cardFlipped ? '1.15em' : '1.6em'};font-weight:${cardFlipped ? '500' : '700'};line-height:1.7;word-break:break-word">
+                        ${cardFlipped ? card.definition : card.term}
+                    </div>
+                    <div style="margin-top:35px;font-size:0.85em;opacity:0.65;transition:all 0.3s">
+                        ${cardFlipped ? '👈 Нажмите для термина' : '👉 Нажмите для определения'}
+                    </div>
                 </div>
             </div>
         </div>
         <div class="quiz-buttons" style="justify-content:center">
-            <button class="quiz-btn" onclick="prevCard()" style="background:white" ${cardIndex === 0 ? 'disabled style="opacity:0.4"' : ''}>← Назад</button>
+            <button class="quiz-btn" onclick="prevCard()" ${cardIndex === 0 ? 'disabled style="opacity:0.4"' : ''}>← Назад</button>
             ${cardIndex < cards.length - 1
                 ? `<button class="quiz-btn btn-next" onclick="nextCard()">Следующая →</button>`
                 : `<button class="quiz-btn btn-retry" onclick="shuffleAndRestart()">🔀 Перемешать</button>
@@ -345,7 +372,7 @@ function prevCard() {
 }
 
 function shuffleAndRestart() {
-    window._currentCards = [...flashcardQuestions].sort(() => Math.random() - 0.5);
+    window._currentCards = [...window._currentCards].sort(() => Math.random() - 0.5);
     cardIndex = 0;
     cardFlipped = false;
     renderCard();
@@ -368,6 +395,17 @@ function initTests() {
     });
 }
 
+function formatCode(raw) {
+    // Убираем лишние пробелы в начале/конце
+    const lines = raw.split('\n');
+    const lineNums = lines.map((_, i) => String(i + 1).padStart(2, ' ')).join('\n');
+    const escaped = raw
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    return `<div class="answer-box"><div class="answer-box-lines">${lineNums}</div><div class="answer-box-code">${escaped}</div></div>`;
+}
+
 function showTestVariant(variant) {
     document.getElementById('testsGrid').style.display = 'none';
 
@@ -376,7 +414,7 @@ function showTestVariant(variant) {
         <div class="test-view">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:30px;flex-wrap:wrap;gap:15px">
                 <h2 style="color:var(--primary)">📋 Вариант ${variant.num}</h2>
-                <button onclick="backToTests()" style="background:linear-gradient(135deg,var(--primary),var(--secondary));color:white;padding:10px 20px;border:none;border-radius:10px;cursor:pointer;font-weight:600;transition:all 0.3s" onmouseenter="this.style.transform='translateY(-2px)'" onmouseleave="this.style.transform='translateY(0)'">← Все варианты</button>
+                <button onclick="backToTests()" style="background:var(--primary);color:white;padding:10px 20px;border:none;border-radius:10px;cursor:pointer;font-weight:600;transition:all 0.3s">← Все варианты</button>
             </div>
             <div class="test-questions-container">
                 ${variant.questions.map((q, i) => `
@@ -387,10 +425,9 @@ function showTestVariant(variant) {
                             👁 Показать решение
                         </button>
                         <div id="answer_${variant.num}_${i}" style="display:none">
-                            <div class="answer-box"><strong style="color:#88ff88">// Решение:</strong>
-${q.answer}</div>
+                            ${formatCode(q.answer)}
                             <div class="explanation-box">
-                                <strong style="color:var(--accent)">💡 Объяснение:</strong><br>
+                                <strong style="color:var(--primary)">💡 Объяснение:</strong><br>
                                 ${q.explanation}
                             </div>
                         </div>

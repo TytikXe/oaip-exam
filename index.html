@@ -849,9 +849,41 @@
             margin: 15px 0;
             overflow-x: auto;
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.95em;
+            font-size: 0.9em;
             line-height: 1.6;
             border-left: 4px solid var(--success);
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 15px;
+        }
+
+        .answer-box-lines {
+            color: #666;
+            text-align: right;
+            padding-right: 10px;
+            border-right: 1px solid #333;
+            user-select: none;
+            white-space: pre;
+            font-weight: 600;
+            font-size: 0.85em;
+        }
+
+        .answer-box-code {
+            white-space: pre;
+            overflow-x: auto;
+        }
+
+        .answer-box-code::-webkit-scrollbar {
+            height: 6px;
+        }
+
+        .answer-box-code::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+        }
+
+        .answer-box-code::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 3px;
         }
 
         .explanation-box {
