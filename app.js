@@ -1,11 +1,30 @@
 let currentQuizMode = 'quiz';
-let currentTopicIndex = 0;
 let currentQuizQuestions = [];
 let currentQuestionIndex = 0;
 let userAnswers = [];
 let incorrectQuestions = [];
 let cardIndex = 0;
 let cardFlipped = false;
+let activeTestCard;
+
+const practiceBlockByTopic = new Map(examBlocks.flatMap(block =>
+    block.practiceTopics.map(topic => [topic, block.title])
+));
+const practiceTopic = topic => practiceBlockByTopic.get(topic) ?? topic;
+const quizBank = [
+    ...examQuestions.map(q => ({
+        topic: q.topic, question: q.prompt, options: q.options, correct: 0, explanation: q.answer
+    })),
+    ...quizQuestions.map(q => ({ ...q, topic: practiceTopic(q.topic) }))
+];
+const cardBank = [
+    ...examQuestions.map(q => ({ topic: q.topic, term: q.title, definition: q.answer })),
+    ...flashcardQuestions.map(card => ({ ...card, topic: practiceTopic(card.topic) }))
+];
+
+function escapeHtml(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 // ===================== TABS =====================
 
@@ -20,23 +39,47 @@ function switchTab(index) {
 
 function initTheory() {
     const topicsList = document.getElementById('topicsList');
-    theoryTopics.forEach((topic, index) => {
-        const btn = document.createElement('button');
-        btn.className = 'topic-btn' + (index === 0 ? ' active' : '');
-        btn.textContent = topic.title;
-        btn.onclick = () => showTopic(index, btn);
-        topicsList.appendChild(btn);
+    const blocks = examBlocks.map(block => ({
+        title: block.title,
+        topics: examQuestions.filter(q => q.topic === block.title).map(q => ({
+            title: `${q.number}. ${q.title}`,
+            content: `<h3>${q.number}. ${escapeHtml(q.title)}</h3><p>${escapeHtml(q.answer)}</p>`
+        }))
+    }));
+    blocks.push({ title: 'Дополнительные материалы', topics: theoryTopics });
+
+    blocks.forEach((block, index) => {
+        const group = document.createElement('details');
+        group.className = 'theory-group';
+        group.open = index === 0;
+        const heading = document.createElement('summary');
+        heading.textContent = block.title;
+        group.append(heading);
+
+        block.topics.forEach(topic => {
+            const btn = document.createElement('button');
+            btn.className = 'topic-btn';
+            btn.textContent = topic.title;
+            btn.onclick = () => {
+                showTopic(topic, btn);
+                const content = document.getElementById('topicContent');
+                if (content.getBoundingClientRect().top >= window.innerHeight) {
+                    content.scrollIntoView({ block: 'start' });
+                }
+            };
+            group.append(btn);
+        });
+        topicsList.append(group);
     });
-    showTopic(0, topicsList.firstChild);
+    showTopic(blocks[0].topics[0], topicsList.querySelector('.topic-btn'));
 }
 
-function showTopic(index, btn) {
+function showTopic(topic, btn) {
     document.querySelectorAll('.topic-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     const content = document.getElementById('topicContent');
-    content.innerHTML = theoryTopics[index].content;
+    content.innerHTML = topic.content;
     content.scrollTop = 0;
-    currentTopicIndex = index;
 }
 
 // ===================== КВИЗ =====================
@@ -73,7 +116,7 @@ function renderQuizSetup() {
     const container = document.getElementById('quizSetup');
 
     if (currentQuizMode === 'quiz') {
-        const topicGroups = [...new Set(quizQuestions.map(q => q.topic))];
+        const topicGroups = [...new Set(quizBank.map(q => q.topic))];
         container.innerHTML = `
             <h3 style="margin-bottom:15px;color:var(--primary);font-size:1.3em">Выберите темы для квиза:</h3>
             <div style="display:flex;gap:10px;margin-bottom:15px;flex-wrap:wrap">
@@ -91,7 +134,7 @@ function renderQuizSetup() {
             <button class="start-quiz-btn" onclick="startQuiz()">▶ Начать квиз (случайный порядок)</button>
         `;
     } else if (currentQuizMode === 'cards') {
-        const cardTopics = [...new Set(flashcardQuestions.map(c => c.topic || 'Общие'))];
+        const cardTopics = [...new Set(cardBank.map(c => c.topic))];
         container.innerHTML = `
             <h3 style="margin-bottom:15px;color:var(--primary);font-size:1.3em">Выберите темы для карточек:</h3>
             <div style="display:flex;gap:10px;margin-bottom:15px;flex-wrap:wrap">
@@ -123,7 +166,7 @@ function startQuiz() {
     }
 
     // Всегда случайный порядок
-    let questions = quizQuestions.filter(q => checkedTopics.includes(q.topic));
+    let questions = quizBank.filter(q => checkedTopics.includes(q.topic));
     questions = [...questions].sort(() => Math.random() - 0.5);
 
     currentQuizQuestions = questions;
@@ -158,14 +201,14 @@ function renderQuestion() {
         </div>
         <div class="quiz-question">
             <div class="question-number">Вопрос ${currentQuestionIndex + 1}</div>
-            <div class="question-text">${q.question}</div>
+            <div class="question-text">${escapeHtml(q.question)}</div>
             <div class="quiz-options" id="quizOptions">
                 ${shuffled.map(({ opt, orig }) => `
-                    <button class="quiz-option" onclick="selectAnswer(${orig})" data-orig="${orig}">${opt}</button>
+                    <button class="quiz-option" onclick="selectAnswer(${orig})" data-orig="${orig}">${escapeHtml(opt)}</button>
                 `).join('')}
             </div>
             <div class="explanation" id="explanation">
-                <strong>💡 Объяснение:</strong> ${q.explanation}
+                <strong>💡 Объяснение:</strong> ${escapeHtml(q.explanation)}
             </div>
         </div>
         <div class="quiz-buttons" id="quizButtons">
@@ -252,8 +295,8 @@ function showResults() {
                     ${incorrectQuestions.map(qi => `
                         <div class="result-item incorrect">
                             <strong style="color:var(--secondary)">${currentQuizQuestions[qi].topic}</strong><br>
-                            <span style="color:var(--dark)">${currentQuizQuestions[qi].question}</span><br>
-                            <span style="color:var(--success)">✓ Правильно: ${currentQuizQuestions[qi].options[currentQuizQuestions[qi].correct]}</span>
+                            <span style="color:var(--dark)">${escapeHtml(currentQuizQuestions[qi].question)}</span><br>
+                            <span style="color:var(--success)">✓ Правильно: ${escapeHtml(currentQuizQuestions[qi].options[currentQuizQuestions[qi].correct])}</span>
                         </div>
                     `).join('')}
                 </div>
@@ -302,10 +345,7 @@ function toggleAllCardTopics(state) {
 function startCards() {
     const checkedTopics = Array.from(document.querySelectorAll('.card-topic-check:checked')).map(i => i.value);
     if (checkedTopics.length === 0) { alert('Выберите хотя бы одну тему!'); return; }
-    const filtered = flashcardQuestions.filter(c => {
-        const topic = c.topic || 'Общие';
-        return checkedTopics.includes(topic);
-    });
+    const filtered = cardBank.filter(card => checkedTopics.includes(card.topic));
     window._currentCards = [...filtered].sort(() => Math.random() - 0.5);
     cardIndex = 0;
     cardFlipped = false;
@@ -336,7 +376,7 @@ function renderCard() {
                         ${cardFlipped ? '📖 ОПРЕДЕЛЕНИЕ' : '🃏 ТЕРМИН'}
                     </div>
                     <div style="font-size:${cardFlipped ? '1.15em' : '1.6em'};font-weight:${cardFlipped ? '500' : '700'};line-height:1.7;word-break:break-word">
-                        ${cardFlipped ? card.definition : card.term}
+                        ${escapeHtml(cardFlipped ? card.definition : card.term)}
                     </div>
                     <div style="margin-top:35px;font-size:0.85em;opacity:0.65;transition:all 0.3s">
                         ${cardFlipped ? '👈 Нажмите для термина' : '👉 Нажмите для определения'}
@@ -381,16 +421,33 @@ function shuffleAndRestart() {
 // ===================== ТЕСТЫ =====================
 
 function initTests() {
-    const grid = document.getElementById('testsGrid');
-    testVariants.forEach(variant => {
-        const card = document.createElement('div');
+    renderTestCards('ticketsGrid', examTickets, ticket => ({
+        title: `Билет ${ticket.num}`,
+        subtitle: '2 вопроса и задача',
+        open: () => showExamTicket(ticket)
+    }));
+    renderTestCards('testsGrid', testVariants, variant => ({
+        title: `Вариант ${variant.num}`,
+        subtitle: `Заданий: ${variant.questions.length}`,
+        open: () => showTestVariant(variant)
+    }));
+}
+
+function renderTestCards(gridId, items, describe) {
+    const grid = document.getElementById(gridId);
+    items.forEach(item => {
+        const { title, subtitle, open } = describe(item);
+        const card = document.createElement('button');
         card.className = 'test-card';
         card.innerHTML = `
-            <div>📋</div>
-            <div>Вариант ${variant.num}</div>
-            <div>${variant.questions.length} заданий</div>
+            <span aria-hidden="true">📋</span>
+            <span>${title}</span>
+            <span>${subtitle}</span>
         `;
-        card.onclick = () => showTestVariant(variant);
+        card.onclick = () => {
+            activeTestCard = card;
+            open();
+        };
         grid.appendChild(card);
     });
 }
@@ -399,64 +456,75 @@ function formatCode(raw) {
     // Убираем лишние пробелы в начале/конце
     const lines = raw.split('\n');
     const lineNums = lines.map((_, i) => String(i + 1).padStart(2, ' ')).join('\n');
-    const escaped = raw
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+    const escaped = escapeHtml(raw);
     return `<div class="answer-box"><div class="answer-box-lines">${lineNums}</div><div class="answer-box-code">${escaped}</div></div>`;
 }
 
 function showTestVariant(variant) {
-    document.getElementById('testsGrid').style.display = 'none';
+    showTestView(`Вариант ${variant.num}`, variant.questions.map((q, index) => ({
+        label: `Задание ${index + 1}`,
+        question: q.question,
+        buttonLabel: 'Показать решение',
+        answer: `${formatCode(q.answer)}<div class="explanation-box">${escapeHtml(q.explanation)}</div>`
+    })));
+}
 
+function showExamTicket(ticket) {
+    const questions = ticket.questions.map((q, index) => ({
+        label: `Вопрос ${index + 1}`,
+        question: q.title,
+        buttonLabel: 'Показать ответ',
+        answer: `<div class="explanation-box">${escapeHtml(q.answer)}</div>`
+    }));
+    questions.push({
+        label: 'Практическая задача',
+        question: ticket.task.question,
+        code: ticket.task.code,
+        buttonLabel: 'Показать решение',
+        answer: `<div class="explanation-box">${escapeHtml(ticket.task.answer)}</div>`
+    });
+    showTestView(`Билет ${ticket.num}`, questions);
+}
+
+function showTestView(title, questions) {
+    document.getElementById('testsCatalog').hidden = true;
     const container = document.getElementById('testViewContainer');
     container.innerHTML = `
         <div class="test-view">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:30px;flex-wrap:wrap;gap:15px">
-                <h2 style="color:var(--primary)">📋 Вариант ${variant.num}</h2>
+                <h2 style="color:var(--primary)">📋 ${title}</h2>
                 <button onclick="backToTests()" style="background:var(--primary);color:white;padding:10px 20px;border:none;border-radius:10px;cursor:pointer;font-weight:600;transition:all 0.3s">← Все варианты</button>
             </div>
             <div class="test-questions-container">
-                ${variant.questions.map((q, i) => `
+                ${questions.map((q, i) => `
                     <div class="test-question-item">
-                        <div class="test-question-num">📝 Задание ${i + 1}</div>
-                        <div class="test-question-text">${q.question}</div>
-                        <button class="show-answer-btn" id="btn_${variant.num}_${i}" onclick="toggleAnswer(${variant.num}, ${i})">
-                            👁 Показать решение
+                        <div class="test-question-num">${q.label}</div>
+                        <div class="test-question-text">${escapeHtml(q.question)}</div>
+                        ${q.code ? formatCode(q.code) : ''}
+                        <button class="show-answer-btn" data-label="${q.buttonLabel}" aria-controls="answer_${i}" aria-expanded="false" onclick="toggleAnswer(this)">
+                            ${q.buttonLabel}
                         </button>
-                        <div id="answer_${variant.num}_${i}" style="display:none">
-                            ${formatCode(q.answer)}
-                            <div class="explanation-box">
-                                <strong style="color:var(--primary)">💡 Объяснение:</strong><br>
-                                ${q.explanation}
-                            </div>
-                        </div>
+                        <div id="answer_${i}" class="test-answer" hidden>${q.answer}</div>
                     </div>
                 `).join('')}
             </div>
         </div>
     `;
+    container.querySelector('button').focus();
+    container.scrollIntoView({ block: 'start' });
 }
 
-function toggleAnswer(varNum, idx) {
-    const answerDiv = document.getElementById(`answer_${varNum}_${idx}`);
-    const btn = document.getElementById(`btn_${varNum}_${idx}`);
-    const isHidden = answerDiv.style.display === 'none';
-    if (isHidden) {
-        answerDiv.style.display = 'block';
-        answerDiv.style.animation = 'slideUp 0.4s ease';
-        btn.textContent = '🙈 Скрыть решение';
-        btn.style.background = 'linear-gradient(135deg,#6c757d,#495057)';
-    } else {
-        answerDiv.style.display = 'none';
-        btn.textContent = '👁 Показать решение';
-        btn.style.background = 'linear-gradient(135deg,var(--primary),var(--secondary))';
-    }
+function toggleAnswer(btn) {
+    const answer = document.getElementById(btn.getAttribute('aria-controls'));
+    answer.hidden = !answer.hidden;
+    btn.setAttribute('aria-expanded', String(!answer.hidden));
+    btn.textContent = answer.hidden ? btn.dataset.label : btn.dataset.label.replace('Показать', 'Скрыть');
 }
 
 function backToTests() {
-    document.getElementById('testsGrid').style.display = 'grid';
+    document.getElementById('testsCatalog').hidden = false;
     document.getElementById('testViewContainer').innerHTML = '';
+    activeTestCard?.focus();
 }
 
 // ===================== INIT =====================

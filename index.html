@@ -180,7 +180,7 @@
         /* ТЕОРИЯ */
         .theory-container {
             display: grid;
-            grid-template-columns: 280px 1fr;
+            grid-template-columns: 280px minmax(0, 1fr);
             gap: 40px;
             height: 100%;
         }
@@ -213,6 +213,23 @@
 
         .topics-list::-webkit-scrollbar-thumb:hover {
             background: var(--primary-light);
+        }
+
+        .theory-group > summary,
+        .test-group > summary {
+            cursor: pointer;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .theory-group > summary {
+            padding: 8px 4px;
+        }
+
+        .theory-group > .topic-btn {
+            display: block;
+            width: 100%;
+            margin: 6px 0;
         }
 
         .topic-btn {
@@ -725,6 +742,13 @@
         }
 
         /* ТЕСТЫ */
+        .test-group > summary {
+            margin-bottom: 16px;
+            padding: 12px 16px;
+            background: var(--gray);
+            border-radius: 12px;
+        }
+
         .tests-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -750,19 +774,23 @@
             box-shadow: 0 12px 30px rgba(124, 58, 237, 0.2);
         }
 
-        .test-card div:first-child {
+        .test-card span {
+            display: block;
+        }
+
+        .test-card span:first-child {
             font-size: 2.5em;
             margin-bottom: 10px;
         }
 
-        .test-card div:nth-child(2) {
+        .test-card span:nth-child(2) {
             font-size: 1.1em;
             font-weight: 700;
             color: var(--primary);
             margin-bottom: 8px;
         }
 
-        .test-card div:nth-child(3) {
+        .test-card span:nth-child(3) {
             font-size: 0.9em;
             color: #666;
         }
@@ -832,12 +860,7 @@
             box-shadow: 0 8px 20px rgba(124, 58, 237, 0.3);
         }
 
-        #answer-wrapper {
-            display: none;
-        }
-
-        #answer-wrapper.show {
-            display: block;
+        .test-answer:not([hidden]) {
             animation: slideUp 0.5s ease;
         }
 
@@ -1011,7 +1034,7 @@
                 <div class="tab-content active" id="tab-0">
                     <div class="theory-container">
                         <div class="topics-list" id="topicsList"></div>
-                        <div class="topic-content" id="topicContent"></div>
+                        <div class="topic-content" id="topicContent" aria-live="polite"></div>
                     </div>
                 </div>
 
@@ -1024,7 +1047,16 @@
 
                 <!-- ТЕСТЫ -->
                 <div class="tab-content" id="tab-2">
-                    <div id="testsGrid" class="tests-grid"></div>
+                    <div id="testsCatalog">
+                        <details class="test-group">
+                            <summary>Практические варианты</summary>
+                            <div id="testsGrid" class="tests-grid"></div>
+                        </details>
+                        <details class="test-group" open>
+                            <summary>Пробные экзаменационные билеты</summary>
+                            <div id="ticketsGrid" class="tests-grid"></div>
+                        </details>
+                    </div>
                     <div id="testViewContainer"></div>
                 </div>
             </div>
@@ -1032,6 +1064,7 @@
     </div>
 
     <script src="data.js"></script>
+    <script src="exam.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
